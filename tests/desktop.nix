@@ -91,9 +91,15 @@ pkgs.testers.runNixOSTest {
             timeout=60,
         )
 
-    with subtest("before the first check, the window says when it comes"):
-        call("Show")
+    with subtest("launching it again, as the desktop entry does, shows the running one instead"):
+        items = "busctl --user get-property org.kde.StatusNotifierWatcher /StatusNotifierWatcher org.kde.StatusNotifierWatcher RegisteredStatusNotifierItems"
+        before = session(items)
+        session("timeout 20 /run/current-system/sw/bin/nixos-updater --show")
         machine.wait_for_text("checked automatically", timeout=60)
+        t.assertEqual(machine.succeed("pgrep -c -u alice -x nixos-updater").strip(), "1")
+        t.assertEqual(session(items), before)
+
+    with subtest("before the first check, the window says when it comes"):
         machine.screenshot("not-checked")
         machine.send_key("esc")
         retry(lambda _: "checked automatically" not in machine.get_screen_text(), timeout_seconds=120)

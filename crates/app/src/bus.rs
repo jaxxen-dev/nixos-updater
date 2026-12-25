@@ -141,6 +141,10 @@ async fn run(
     ready: Ready,
 ) {
     let session = match zbus::connection::Builder::session()
+        .map(|b| {
+            b.allow_name_replacements(false)
+                .replace_existing_names(false)
+        })
         .and_then(|b| b.name(NAME))
         .and_then(|b| {
             b.serve_at(
