@@ -1,0 +1,114 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026 Jaxxen
+
+name: check
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        type: string
+permissions: {}
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2 (Jan 2026)
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: DeterminateSystems/nix-installer-action@ef8a148080ab6020fd15196c2084a2eea5ff2d25 # v22 (Mar 2026)
+      - name: format (rustfmt + nixfmt)
+        run: nix build .#checks.x86_64-linux.rustfmt .#checks.x86_64-linux.nixfmt --no-link -L
+      - name: lint (clippy + statix + deadnix + shellcheck + actionlint + reuse)
+        run: |
+          nix build .#checks.x86_64-linux.clippy --no-link -L
+          nix run --inputs-from . nixpkgs#statix -- check .
+          nix run --inputs-from . nixpkgs#deadnix -- --fail .
+          nix run --inputs-from . nixpkgs#shellcheck -- ci.sh update.sh nix/run.sh .github/*.sh tests/*.sh
+          nix shell --inputs-from . nixpkgs#actionlint nixpkgs#shellcheck --command actionlint
+          nix run --inputs-from . nixpkgs#reuse -- lint
+  flake:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2 (Jan 2026)
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: DeterminateSystems/nix-installer-action@ef8a148080ab6020fd15196c2084a2eea5ff2d25 # v22 (Mar 2026)
+      - name: flake check (packages + tests + workflow)
+        run: |
+          nix flake check -L --option allow-import-from-derivation false
+          nix flake check ./tests --no-build --option allow-import-from-derivation false
+      - name: policy
+        run: nix build ./tests#checks.x86_64-linux.policy --no-link -L
+  vm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2 (Jan 2026)
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: DeterminateSystems/nix-installer-action@ef8a148080ab6020fd15196c2084a2eea5ff2d25 # v22 (Mar 2026)
+      - name: check vm test
+        run: nix build ./tests#checks.x86_64-linux.check --no-link -L
+      - name: apply vm test
+        run: nix build ./tests#checks.x86_64-linux.apply --no-link -L
+      - name: desktop vm test
+        run: nix build ./tests#checks.x86_64-linux.desktop --no-link -L
+  vuln:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2 (Jan 2026)
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: DeterminateSystems/nix-installer-action@ef8a148080ab6020fd15196c2084a2eea5ff2d25 # v22 (Mar 2026)
+      - name: dependencies (cargo-deny)
+        run: nix shell --inputs-from . nixpkgs#cargo nixpkgs#cargo-deny --command cargo deny check
+  sast:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2 (Jan 2026)
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: DeterminateSystems/nix-installer-action@ef8a148080ab6020fd15196c2084a2eea5ff2d25 # v22 (Mar 2026)
+      - name: sast (gitleaks + zizmor)
+        run: |
+          nix run --inputs-from . nixpkgs#gitleaks -- git --redact --no-banner --exit-code 1 --config .gitleaks.toml .
+          nix run --inputs-from . nixpkgs#gitleaks -- dir --redact --no-banner --exit-code 1 --config .gitleaks.toml .
+          nix run --inputs-from . nixpkgs#zizmor -- --offline .github/workflows
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2 (Jan 2026)
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: DeterminateSystems/nix-installer-action@ef8a148080ab6020fd15196c2084a2eea5ff2d25 # v22 (Mar 2026)
+      - name: update script (against crates.io and GitHub)
+        run: ./tests/update.sh

@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026 Jaxxen
+
+version = 1
+
+[[annotations]]
+path = ["LICENSE", "Cargo.lock", "flake.lock", "tests/flake.lock"]
+SPDX-FileCopyrightText = "Copyright (C) 2026 Jaxxen"
+SPDX-License-Identifier = "MIT"

@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026 Jaxxen
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "build outputs, which git ignores"
+paths = ['''^target/''', '''^result(-.*)?/''']

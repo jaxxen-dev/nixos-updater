@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026 Jaxxen
+
+[package]
+name = "nixos-updater"
+description = "A tray icon and window that keep a NixOS system up to date"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+nixos-updater-common.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+iced = { version = "0.14.0", default-features = false, features = ["wgpu", "tiny-skia", "canvas", "tokio", "wayland", "x11", "advanced"] }
+ksni = "0.3.9"
+zbus = { version = "5", default-features = false, features = ["tokio"] }
+tokio = { version = "1", features = ["rt", "sync", "time", "macros"] }
+toml = "0.9"
+jiff = "0.2"

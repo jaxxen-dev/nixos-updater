@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026 Jaxxen
+
+/target
+/result
+/result-*
+.direnv/
+
+# Claude Code per-machine permissions. Personal by design.
+.claude/settings.local.json
