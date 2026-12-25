@@ -31,6 +31,7 @@ cp Cargo.lock before/Cargo.lock
 ./update.sh cargo >report
 grep -E '^- serde_json: v1\.0\.100 → v1\.[0-9]+\.[0-9]+$' report
 grep -Fx 'title=cargo: update dependencies' output
+sed -n 's/^files=//p' output | jq -er '.["Cargo.lock"]' | base64 -d | gzip -dc | cmp - Cargo.lock
 ./.github/guard.sh cargo before .
 nix shell --inputs-from . nixpkgs#cargo -c cargo metadata -q --locked --format-version 1 >/dev/null
 
@@ -62,5 +63,8 @@ rm -f output
 ./update.sh nixpkgs | grep -F 'from 0e38b80e8995 to '
 ./.github/guard.sh nixpkgs before .
 grep -Fx 'title=flake, tests: update nixpkgs' output
+for file in flake.lock tests/flake.lock; do
+  sed -n 's/^files=//p' output | jq -er --arg file "$file" '.[$file]' | base64 -d | gzip -dc | cmp - "$file"
+done
 nix flake metadata "path:$tmp" --no-update-lock-file >/dev/null
 nix flake metadata "path:$tmp/tests" --no-update-lock-file >/dev/null

@@ -45,7 +45,7 @@ jobs:
     outputs:
       title: ${{ steps.update.outputs.title }}
       body: ${{ steps.update.outputs.body }}
-      files: ${{ steps.files.outputs.files }}
+      files: ${{ steps.update.outputs.files }}
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2 (Jan 2026)
         with:
@@ -56,21 +56,6 @@ jobs:
         env:
           TARGET: ${{ needs.look.outputs.target }}
         run: ./update.sh "$TARGET"
-      - name: hand over the updated files
-        id: files
-        env:
-          TARGET: ${{ needs.look.outputs.target }}
-        run: |
-          paths=(Cargo.lock)
-          if [ "$TARGET" = nixpkgs ]; then
-            paths=(flake.lock tests/flake.lock)
-          fi
-          files='{}'
-          for path in "${paths[@]}"; do
-            content=$(base64 -w 0 "$path")
-            files=$(jq -c --arg path "$path" --arg content "$content" '. + {($path): $content}' <<<"$files")
-          done
-          printf 'files=%s\n' "$files" >>"$GITHUB_OUTPUT"
   propose:
     needs: [look, update]
     runs-on: ubuntu-latest

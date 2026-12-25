@@ -71,9 +71,20 @@ if [ -n "$extra" ]; then
   echo "The update hands over files it has no business changing: $extra" >&2
   exit 1
 fi
+limit=$((4 * 1024 * 1024))
 for path in "${paths[@]}"; do
   content=$(jq -er --arg path "$path" '.[$path]' <<<"$FILES")
-  base64 -d <<<"$content" >"$updated/$path"
+  # Unpacking stops past the limit, which makes gzip fail; what's wrong is told apart below
+  { base64 -d <<<"$content" | gzip -dc 2>/dev/null || true; } | head -c "$((limit + 1))" >"$updated/$path"
+  size=$(wc -c <"$updated/$path")
+  if [ "$size" -gt "$limit" ]; then
+    echo "The update hands over a $path far bigger than a lock file" >&2
+    exit 1
+  fi
+  if ! base64 -d <<<"$content" | gzip -t 2>/dev/null; then
+    echo "The update hands over $path in a form that doesn't unpack" >&2
+    exit 1
+  fi
 done
 ./.github/guard.sh "$TARGET" . "$updated"
 
@@ -96,10 +107,10 @@ if [ "$TARGET" = nixpkgs ]; then
   on_branch nix-community/home-manager "$rev" master
 fi
 
-items=$(for path in "${paths[@]}"; do
+for path in "${paths[@]}"; do
   jq -n --arg path "$path" --rawfile content "$updated/$path" '{$path, mode: "100644", type: "blob", $content}'
-done | jq -sc .)
-tree=$(jq -n --arg base "$base_tree" --argjson items "$items" '{base_tree: $base, tree: $items}' \
+done >"$RUNNER_TEMP/items.json"
+tree=$(jq -n --arg base "$base_tree" --slurpfile items "$RUNNER_TEMP/items.json" '{base_tree: $base, tree: $items}' \
   | gh api "repos/$REPO/git/trees" --input - --jq .sha)
 if [ "$TARGET" = latest ] && [ "$tree" = "$latest_tree" ]; then
   echo "latest already has this update."

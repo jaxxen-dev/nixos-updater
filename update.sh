@@ -154,23 +154,32 @@ if [ -z "${NIXOS_UPDATER_UPDATE_SHELL:-}" ]; then
   rm -rf "$tmp"
   NIXOS_UPDATER_UPDATE_SHELL=1 exec nix shell --inputs-from . \
     nixpkgs#bash nixpkgs#cargo nixpkgs#coreutils nixpkgs#curl nixpkgs#gawk nixpkgs#git \
-    nixpkgs#gnugrep nixpkgs#gnused nixpkgs#jq nixpkgs#rustc \
+    nixpkgs#gnugrep nixpkgs#gnused nixpkgs#gzip nixpkgs#jq nixpkgs#rustc \
     -c "$PWD/update.sh" "$@"
 fi
 shopt -s inherit_errexit
 
+# Writes a pull request's title and body, and the files after them, to $GITHUB_OUTPUT. The files go
+# compressed, since Linux holds no environment variable over 128 KiB, and propose.sh gets them in one
 report() {
+  local title=$1 body=$2 files='{}' path
+  shift 2
   if [ -n "${GITHUB_OUTPUT:-}" ]; then
+    for path in "$@"; do
+      gzip -9 -n -c "$path" | base64 -w 0 >"$tmp/encoded"
+      files=$(jq -c --arg path "$path" --rawfile content "$tmp/encoded" '. + {($path): $content}' <<<"$files")
+    done
     {
-      echo "title=$1"
+      echo "title=$title"
       echo "body<<NIXOS_UPDATER_EOF"
-      echo "$2"
+      echo "$body"
       echo "NIXOS_UPDATER_EOF"
+      echo "files=$files"
     } >>"$GITHUB_OUTPUT"
   fi
-  echo "$1"
+  echo "$title"
   echo
-  echo "$2"
+  echo "$body"
 }
 
 case $1 in
@@ -201,7 +210,7 @@ case $1 in
     fi
     report "cargo: update dependencies" "$why
 
-$changes"
+$changes" Cargo.lock
     ;;
   nixpkgs)
     rev() {
@@ -222,6 +231,7 @@ $changes"
     report "flake, tests: update nixpkgs" "Updates nixpkgs from ${old:0:12} to ${new:0:12} \
 ([changes](https://github.com/NixOS/nixpkgs/compare/$old...$new)), and the tests' home-manager from \
 ${old_home:0:12} to ${new_home:0:12} \
-([changes](https://github.com/nix-community/home-manager/compare/$old_home...$new_home))."
+([changes](https://github.com/nix-community/home-manager/compare/$old_home...$new_home))." \
+      flake.lock tests/flake.lock
     ;;
 esac

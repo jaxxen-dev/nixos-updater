@@ -149,6 +149,9 @@ follows `main`. Weakening one needs the user's OK, and a word on what it gives u
   somebody else's action. They check out the commit that started the run, never one that another
   job names, since that decides which scripts run with their token. There are no secrets and no
   caches, so nothing from an earlier run can affect a later one.
+- Linux holds no single argument or environment variable over 128 KiB, and `Cargo.lock` alone is
+  bigger in base64. So `update.sh` hands files over compressed, and the scripts give a file's
+  content to jq through `--rawfile`, `--slurpfile` or stdin, never as an argument.
 - `.shellcheckrc` turns on shellcheck's check for swallowed failures (SC2312): a command inside
   `"$(…)"` or `<(…)` that fails goes unnoticed, so assign its output to a variable first.
 
