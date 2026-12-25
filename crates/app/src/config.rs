@@ -28,6 +28,8 @@ pub struct Config {
 pub struct System {
     pub state_dir: PathBuf,
     pub check_unit: String,
+    /// The timer that starts `check_unit`, which says when the next check is.
+    pub check_timer: String,
     pub apply_unit: String,
     /// How long "Remind me later" can wait, in the order offered.
     pub snooze: Vec<Duration>,
@@ -42,6 +44,7 @@ impl Default for System {
         Self {
             state_dir: PathBuf::from(DEFAULT_STATE_DIR),
             check_unit: "nixos-updater-check.service".into(),
+            check_timer: "nixos-updater-check.timer".into(),
             apply_unit: "nixos-updater-apply.service".into(),
             snooze: ["1h", "4h", "1d", "3d", "1w"]
                 .iter()

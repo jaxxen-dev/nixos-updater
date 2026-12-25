@@ -127,6 +127,7 @@ pkgs.runCommand "nixos-updater-policy"
         ),
         "the NixOS module writes the snooze choices": system["snooze"] == ["1h", "4h", "1d", "3d", "1w"],
         "and where the status is": system["state_dir"] == "/var/lib/nixos-updater",
+        "and the timer that says when the next check is": system["check_timer"] == "nixos-updater-check.timer",
     }
     for name, passed in checks.items():
         if not passed:

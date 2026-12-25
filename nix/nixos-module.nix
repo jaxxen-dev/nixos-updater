@@ -24,6 +24,7 @@ let
   systemConfig = toml.generate "nixos-updater.toml" {
     state_dir = stateDir;
     check_unit = "nixos-updater-check.service";
+    check_timer = "nixos-updater-check.timer";
     apply_unit = "nixos-updater-apply.service";
     inherit (cfg.reminders) snooze;
     default_snooze = cfg.reminders.defaultSnooze;

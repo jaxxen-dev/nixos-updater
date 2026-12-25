@@ -18,6 +18,7 @@ pub const KEEP_USING: &str =
 
 pub fn title(screen: &Screen) -> &'static str {
     match screen {
+        Screen::NotChecked => "Hasn't checked for updates yet",
         Screen::UpToDate { .. } => "Your computer is up to date",
         Screen::Checking => "Checking for updates…",
         Screen::Available { .. } => "Updates are ready",
@@ -33,12 +34,17 @@ pub fn title(screen: &Screen) -> &'static str {
     }
 }
 
-pub fn subtitle(screen: &Screen, now: i64, tz: &TimeZone) -> String {
+pub fn subtitle(screen: &Screen, next_check: Option<i64>, now: i64, tz: &TimeZone) -> String {
     match screen {
-        Screen::UpToDate {
-            checked_at: Some(t),
-        } => format!("Last checked {}.", when(*t, now, tz)),
-        Screen::UpToDate { checked_at: None } => "It hasn't checked for updates yet.".into(),
+        Screen::NotChecked => match next_check {
+            Some(t) if t > now => format!(
+                "Updates will be checked automatically {}, or you can check now.",
+                on(t, now, tz)
+            ),
+            Some(_) => "Updates will be checked automatically soon, or you can check now.".into(),
+            None => "Updates will be checked automatically, or you can check now.".into(),
+        },
+        Screen::UpToDate { checked_at } => format!("Last checked {}.", when(*checked_at, now, tz)),
         Screen::Checking => "This usually takes less than a minute.".into(),
         Screen::Available { .. } => "Install them now, or choose when to be reminded.".into(),
         Screen::Applying { .. } => KEEP_USING.into(),
@@ -82,6 +88,7 @@ pub fn tooltip(
     tz: &TimeZone,
 ) -> (String, String) {
     let title = match screen {
+        Screen::NotChecked => "Not checked yet".to_owned(),
         Screen::UpToDate { .. } => "Up to date".to_owned(),
         Screen::Applying { done, expected, .. } => match progress(*done, *expected) {
             Some(p) => format!("Updating… {p}"),
@@ -95,13 +102,8 @@ pub fn tooltip(
         }
         (Screen::Available { .. }, None) => "Click to install them.".to_owned(),
         (Screen::Applying { .. }, _) => "You can keep using your computer.".to_owned(),
-        (
-            Screen::UpToDate {
-                checked_at: Some(t),
-            },
-            _,
-        ) => {
-            format!("Last checked {}.", when(*t, now, tz))
+        (Screen::UpToDate { checked_at }, _) => {
+            format!("Last checked {}.", when(*checked_at, now, tz))
         }
         _ => String::new(),
     };
@@ -128,6 +130,19 @@ pub fn when(t: i64, now: i64, tz: &TimeZone) -> String {
         format!("{} at {time}", then.strftime("%A"))
     } else {
         then.strftime("%B %-d").to_string()
+    }
+}
+
+/// `when`, worded to follow a verb: "today at 3:00 PM", but "on Monday at 3:00 PM".
+fn on(t: i64, now: i64, tz: &TimeZone) -> String {
+    let said = when(t, now, tz);
+    if ["today", "tomorrow", "yesterday", "at "]
+        .iter()
+        .any(|start| said.starts_with(start))
+    {
+        said
+    } else {
+        format!("on {said}")
     }
 }
 
@@ -174,6 +189,33 @@ mod tests {
         assert_eq!(
             when(at("2026-12-21T21:00:00Z"), now, &tz),
             "Monday at 3:00 PM"
+        );
+    }
+
+    #[test]
+    fn before_the_first_check_it_says_when_that_is() {
+        let tz = TimeZone::UTC;
+        let now = at("2026-12-24T12:00:00Z");
+        let say = |next| subtitle(&Screen::NotChecked, next, now, &tz);
+        assert_eq!(
+            say(Some(at("2026-12-28T15:00:00Z"))),
+            "Updates will be checked automatically on Monday at 3:00 PM, or you can check now."
+        );
+        assert_eq!(
+            say(Some(at("2026-12-25T15:00:00Z"))),
+            "Updates will be checked automatically tomorrow at 3:00 PM, or you can check now."
+        );
+        assert_eq!(
+            say(Some(at("2027-01-11T15:00:00Z"))),
+            "Updates will be checked automatically on January 11, or you can check now."
+        );
+        assert_eq!(
+            say(Some(at("2026-12-24T11:00:00Z"))),
+            "Updates will be checked automatically soon, or you can check now."
+        );
+        assert_eq!(
+            say(None),
+            "Updates will be checked automatically, or you can check now."
         );
     }
 

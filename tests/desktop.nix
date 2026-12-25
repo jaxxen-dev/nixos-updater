@@ -91,6 +91,13 @@ pkgs.testers.runNixOSTest {
             timeout=60,
         )
 
+    with subtest("before the first check, the window says when it comes"):
+        call("Show")
+        machine.wait_for_text("checked automatically", timeout=60)
+        machine.screenshot("not-checked")
+        machine.send_key("esc")
+        retry(lambda _: "checked automatically" not in machine.get_screen_text(), timeout_seconds=120)
+
     with subtest("an update found by the check is offered"):
         machine.succeed(
             "${bus} sh -c 'dbus-monitor --session interface=org.freedesktop.Notifications,member=Notify > /tmp/notifications 2>&1 &'"

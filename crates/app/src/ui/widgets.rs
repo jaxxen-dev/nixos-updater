@@ -15,6 +15,7 @@ use super::style::{Look, scale_alpha, with_alpha};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Glyph {
+    Clock,
     Check,
     Spinner,
     Download,
@@ -125,6 +126,18 @@ impl<Message> canvas::Program<Message> for Emblem {
                 let draw = ((self.entry - 0.25) / 0.75).clamp(0.0, 1.0);
                 let points = [at(-4.2, 0.4), at(-1.2, 3.3), at(4.6, -3.4)];
                 frame.stroke(&partial(&points, ease_out(draw)), round(line * 1.1, ink));
+            }
+            Glyph::Clock => {
+                frame.stroke(&Path::circle(c, r * 0.56), round(line, ink));
+                let minute = -PI / 2.0 + ease_out(self.entry) * TAU;
+                let hand = |angle: f32, length: f32| {
+                    [
+                        c,
+                        Point::new(c.x + length * angle.cos(), c.y + length * angle.sin()),
+                    ]
+                };
+                frame.stroke(&partial(&hand(minute, r * 0.40), 1.0), round(line, ink));
+                frame.stroke(&partial(&hand(0.0, r * 0.28), 1.0), round(line, ink));
             }
             Glyph::Spinner | Glyph::Updating => {
                 frame.stroke(

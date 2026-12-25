@@ -63,6 +63,9 @@ pub struct App {
     dark: bool,
     snapshot: Snapshot,
     screen: Screen,
+    /// When systemd next starts the check, for the screen before the first one.
+    next_check: Option<i64>,
+    next_check_asked: Option<Instant>,
     pending: Option<(Pending, i64, Instant)>,
     window: Option<window::Id>,
     started: Instant,
@@ -120,7 +123,9 @@ impl App {
             tz: TimeZone::try_system().unwrap_or(TimeZone::UTC),
             dark,
             snapshot: Snapshot::default(),
-            screen: Screen::UpToDate { checked_at: None },
+            screen: Screen::NotChecked,
+            next_check: None,
+            next_check_asked: None,
             pending: None,
             window: None,
             started: now,
@@ -226,6 +231,11 @@ impl App {
         Look::new(&self.config.ui.style, self.dark)
     }
 
+    fn ask_next_check(&mut self) {
+        self.next_check_asked = Some(self.now);
+        self.send(Command::NextCheck(self.config.system.check_timer.clone()));
+    }
+
     fn send(&self, command: Command) {
         if let Some(bus) = &self.bus {
             bus.send(command);
@@ -316,7 +326,9 @@ impl App {
         let snoozed = self.snoozed_until().is_some_and(|u| u > t);
         let icons = &self.config.ui.tray;
         let (status, icon) = match self.screen {
-            Screen::UpToDate { .. } | Screen::CheckFailed => (TrayStatus::Passive, &icons.icon),
+            Screen::NotChecked | Screen::UpToDate { .. } | Screen::CheckFailed => {
+                (TrayStatus::Passive, &icons.icon)
+            }
             Screen::Checking => (TrayStatus::Active, &icons.icon),
             Screen::Applying { .. } => (TrayStatus::Active, &icons.icon_updating),
             Screen::Available { .. } if snoozed => (TrayStatus::Active, &icons.icon_available),
@@ -333,7 +345,10 @@ impl App {
             body,
             can_check: matches!(
                 self.screen,
-                Screen::UpToDate { .. } | Screen::CheckFailed | Screen::Available { .. }
+                Screen::NotChecked
+                    | Screen::UpToDate { .. }
+                    | Screen::CheckFailed
+                    | Screen::Available { .. }
             ),
             can_update: matches!(self.screen, Screen::Available { .. } | Screen::Failed),
             can_snooze: matches!(self.screen, Screen::Available { .. } | Screen::Restart),
@@ -402,6 +417,9 @@ impl App {
     fn open(&mut self) -> Task<Message> {
         if let Some(id) = self.window {
             return window::gain_focus(id);
+        }
+        if self.screen == Screen::NotChecked {
+            self.ask_next_check();
         }
         let fonts = self.reload_fonts(false);
         let style = &self.config.ui.style;
@@ -475,6 +493,13 @@ impl App {
             }
             Message::Poll => {
                 let ui = self.reload_ui();
+                let stale = self.next_check.is_none_or(|t| t <= now());
+                let asked = self
+                    .next_check_asked
+                    .is_some_and(|at| self.now.duration_since(at).as_secs() < 60);
+                if self.window.is_some() && self.screen == Screen::NotChecked && stale && !asked {
+                    self.ask_next_check();
+                }
                 Task::batch([ui, self.refresh()])
             }
             Message::FontLoaded | Message::Opened => Task::none(),
@@ -553,6 +578,10 @@ impl App {
                 }
                 Task::none()
             }
+            Event::NextCheck(next) => {
+                self.next_check = next;
+                Task::none()
+            }
             Event::Failed(reason) => {
                 eprintln!("nixos-updater: {reason}");
                 self.pending = None;
@@ -617,6 +646,7 @@ impl App {
 
     fn glyph(&self) -> Glyph {
         match self.screen {
+            Screen::NotChecked => Glyph::Clock,
             Screen::UpToDate { .. } => Glyph::Check,
             Screen::Checking => Glyph::Spinner,
             Screen::Available { .. } => Glyph::Download,
@@ -668,7 +698,7 @@ impl App {
                 .size(fs * 1.45)
                 .font(self.fonts.bold)
                 .color(ink(look.foreground)),
-            text(say::subtitle(&self.screen, t, &self.tz))
+            text(say::subtitle(&self.screen, self.next_check, t, &self.tz))
                 .size(fs)
                 .font(regular)
                 .color(ink(look.muted)),
@@ -775,7 +805,7 @@ impl App {
                 .style(look.secondary(fade))
         };
         let buttons: Vec<Element<'_, Message>> = match self.screen {
-            Screen::UpToDate { .. } => vec![
+            Screen::NotChecked | Screen::UpToDate { .. } => vec![
                 secondary("Close", Message::Close).into(),
                 primary("Check for updates", Message::CheckNow).into(),
             ],

@@ -216,7 +216,8 @@ mod tests {
     fn quiet_screens_never_remind() {
         let user = UserState::default();
         for screen in [
-            Screen::UpToDate { checked_at: None },
+            Screen::NotChecked,
+            Screen::UpToDate { checked_at: 0 },
             Screen::Checking,
             Screen::CheckFailed,
             Screen::Applying {

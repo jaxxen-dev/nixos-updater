@@ -33,6 +33,8 @@ pub enum Event {
     Dark(bool),
     FontsChanged,
     Failed(String),
+    /// When systemd next starts the check, in seconds since the epoch, if it knows.
+    NextCheck(Option<i64>),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -42,6 +44,8 @@ pub enum Command {
     Withdraw,
     Start(String),
     Restart,
+    /// Asks systemd when this timer next fires.
+    NextCheck(String),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -208,6 +212,10 @@ async fn run(
                 if let Err(e) = start_unit(&mut system, &unit).await {
                     let _ = events.send(Event::Failed(format!("Couldn't start {unit}: {e}")));
                 }
+            }
+            Command::NextCheck(timer) => {
+                let next = next_elapse(&mut system, &timer).await.ok().flatten();
+                let _ = events.send(Event::NextCheck(next));
             }
             Command::Restart => {
                 if let Err(e) = restart(&session, &mut system).await {
@@ -572,6 +580,16 @@ async fn follow_color_scheme(
 trait Systemd {
     #[zbus(allow_interactive_auth)]
     fn start_unit(&self, name: &str, mode: &str) -> zbus::Result<zbus::zvariant::OwnedObjectPath>;
+    fn get_unit(&self, name: &str) -> zbus::Result<zbus::zvariant::OwnedObjectPath>;
+}
+
+#[zbus::proxy(
+    interface = "org.freedesktop.systemd1.Timer",
+    default_service = "org.freedesktop.systemd1"
+)]
+trait Timer {
+    #[zbus(property, name = "NextElapseUSecRealtime")]
+    fn next_elapse_usec_realtime(&self) -> zbus::Result<u64>;
 }
 
 #[zbus::proxy(
@@ -600,6 +618,26 @@ async fn start_unit(system: &mut Option<zbus::Connection>, unit: &str) -> zbus::
         .start_unit(unit, "replace")
         .await?;
     Ok(())
+}
+
+/// When systemd next fires `timer`, in seconds since the epoch, or nothing if it won't.
+async fn next_elapse(
+    system: &mut Option<zbus::Connection>,
+    timer: &str,
+) -> zbus::Result<Option<i64>> {
+    let connection = system_bus(system).await?;
+    let path = SystemdProxy::new(&connection)
+        .await?
+        .get_unit(timer)
+        .await?;
+    let usec = TimerProxy::builder(&connection)
+        .path(path)?
+        .cache_properties(zbus::proxy::CacheProperties::No)
+        .build()
+        .await?
+        .next_elapse_usec_realtime()
+        .await?;
+    Ok((usec > 0).then_some((usec / 1_000_000) as i64))
 }
 
 /// Asks Plasma to restart, so open apps can save; without Plasma, asks logind.

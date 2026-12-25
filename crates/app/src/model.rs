@@ -24,8 +24,10 @@ impl Snapshot {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Screen {
+    /// Before the first check, so there's nothing to say about updates yet.
+    NotChecked,
     UpToDate {
-        checked_at: Option<i64>,
+        checked_at: i64,
     },
     Checking,
     Available {
@@ -52,6 +54,7 @@ impl Screen {
             Self::Restart => 4,
             Self::Failed => 5,
             Self::CheckFailed => 6,
+            Self::NotChecked => 7,
         }
     }
 
@@ -89,8 +92,9 @@ pub fn screen(snapshot: &Snapshot, boot: Option<&str>, dismissed_failure: Option
             changes: snapshot.check.changes.len(),
         },
         CheckState::Failed => Screen::CheckFailed,
-        CheckState::Never | CheckState::UpToDate => Screen::UpToDate {
-            checked_at: snapshot.check.checked_at,
+        CheckState::Never | CheckState::UpToDate => match snapshot.check.checked_at {
+            Some(checked_at) => Screen::UpToDate { checked_at },
+            None => Screen::NotChecked,
         },
     }
 }
@@ -126,10 +130,10 @@ mod tests {
     }
 
     #[test]
-    fn nothing_yet_is_up_to_date() {
+    fn before_the_first_check_it_says_so() {
         assert_eq!(
             screen(&Snapshot::default(), Some("b"), None),
-            Screen::UpToDate { checked_at: None }
+            Screen::NotChecked
         );
     }
 
@@ -193,9 +197,7 @@ mod tests {
         assert_eq!(screen(&s, Some("b"), None), Screen::Restart);
         assert_eq!(
             screen(&s, Some("after"), None),
-            Screen::UpToDate {
-                checked_at: Some(100)
-            }
+            Screen::UpToDate { checked_at: 100 }
         );
     }
 
@@ -228,9 +230,7 @@ mod tests {
         };
         assert_eq!(
             screen(&snap(check, apply), Some("b"), None),
-            Screen::UpToDate {
-                checked_at: Some(300)
-            }
+            Screen::UpToDate { checked_at: 300 }
         );
     }
 
