@@ -4,7 +4,7 @@
 
 # nixos-updater
 
-**NixOS updates from the desktop.** A sandboxed service looks for newer flake inputs on a
+**A desktop updater for NixOS flakes.** A sandboxed service looks for newer flake inputs on a
 schedule and stages them without touching the system. A tray icon and a small window offer them,
 and install them with `nh os switch` when **Update now** is pressed. Afterward, the window asks
 for a restart.
