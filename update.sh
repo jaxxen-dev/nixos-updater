@@ -188,11 +188,13 @@ case $1 in
     if [ "$1" = latest ]; then
       cargo update 2>"$tmp/log"
     else
-      # min-publish-age is unstable, so a change to it fails here, and the guard checks the wait again
-      RUSTC_BOOTSTRAP=1 cargo -Zmin-publish-age update \
-        --config 'registry.min-publish-age="72 hours"' 2>"$tmp/log"
+      cargo update --config 'registry.global-min-publish-age="72 hours"' 2>"$tmp/log"
     fi
     cat "$tmp/log" >&2
+    if grep -q '^warning: .*publish-age' "$tmp/log"; then
+      echo "cargo didn't apply the wait, so the update stops here." >&2
+      exit 1
+    fi
     if cmp -s "$tmp/before.lock" Cargo.lock; then
       echo "Cargo.lock is up to date."
       exit 0

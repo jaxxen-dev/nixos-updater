@@ -265,9 +265,7 @@ pub struct Env {
 impl Env {
     pub fn current() -> Self {
         let var = |name: &str| std::env::var(name).unwrap_or_default();
-        let home = std::env::var_os("HOME")
-            .map(PathBuf::from)
-            .unwrap_or_default();
+        let home = std::env::var_os("HOME").map_or_default(PathBuf::from);
         let config_home = std::env::var_os("XDG_CONFIG_HOME")
             .map(PathBuf::from)
             .filter(|p| p.is_absolute())

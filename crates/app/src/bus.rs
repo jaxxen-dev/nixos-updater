@@ -317,8 +317,7 @@ impl ksni::Tray for Tray {
         let (title, description) = self
             .model
             .as_ref()
-            .map(|m| (m.title.clone(), m.body.clone()))
-            .unwrap_or_default();
+            .map_or_default(|m| (m.title.clone(), m.body.clone()));
         ksni::ToolTip {
             icon_name: self.icon_name(),
             title,

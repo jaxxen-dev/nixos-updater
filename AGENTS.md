@@ -134,10 +134,10 @@ in `update.sh` over a pin or a list kept by hand.
 **The checks are the only review an update gets,** and root runs the helper on every computer that
 follows `main`. Weakening one needs the user's OK, and a word on what it gives up.
 
-- `main`'s wait relies on cargo's unstable `min-publish-age`, through `RUSTC_BOOTSTRAP=1`. The
-  guard checks every new crate's publish time against crates.io's index itself, so if cargo
-  changes the feature, updates fail instead of skipping the wait. A version older than the one on
-  `main` is only let through when the one on `main` hasn't waited.
+- `main`'s wait relies on cargo's `registry.global-min-publish-age`. `update.sh` stops when cargo
+  warns about it, and the guard checks every new crate's publish time against crates.io's index
+  itself, so if cargo changes the feature, updates fail instead of skipping the wait. A version
+  older than the one on `main` is only let through when the one on `main` hasn't waited.
 - If crates.io yanks a crate that `main` has, its updates fail on purpose, and so does
   `cargo deny`: somebody has to find out why, and whether anyone is affected, before `main`
   goes back to an older version.

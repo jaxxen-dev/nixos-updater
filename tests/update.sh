@@ -35,6 +35,18 @@ sed -n 's/^files=//p' output | jq -er '.["Cargo.lock"]' | base64 -d | gzip -dc |
 ./.github/guard.sh cargo before .
 nix shell --inputs-from . nixpkgs#cargo -c cargo metadata -q --locked --format-version 1 >/dev/null
 
+echo "» stopping when cargo ignores the wait"
+mkdir fake
+cat >fake/cargo <<'EOF'
+#!/bin/sh
+echo 'warning: unused config key `registry.global-min-publish-age` in `--config cli option`' >&2
+EOF
+chmod +x fake/cargo
+if NIXOS_UPDATER_UPDATE_SHELL=1 PATH="$tmp/fake:$PATH" ./update.sh cargo 2>ignored; then
+  exit 1
+fi
+grep -F "cargo didn't apply the wait" ignored
+
 echo "» refusing a checksum that crates.io doesn't have"
 sed -E '0,/^checksum = /s/^checksum = "[0-9a-f]+"/checksum = "'"$(printf 'f%.0s' {1..64})"'"/' Cargo.lock >forged.lock
 if ./update.sh verify latest before/Cargo.lock forged.lock 2>refused; then

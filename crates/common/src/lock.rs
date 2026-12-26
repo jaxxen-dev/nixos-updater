@@ -288,14 +288,13 @@ fn locked_location(node: &Value) -> Vec<(String, Value)> {
     ];
     node.get("locked")
         .and_then(Value::as_object)
-        .map(|locked| {
+        .map_or_default(|locked| {
             locked
                 .iter()
                 .filter(|(k, _)| !REVISION.contains(&k.as_str()))
                 .map(|(k, v)| (k.to_lowercase(), normalize(v)))
                 .collect()
         })
-        .unwrap_or_default()
 }
 
 fn normalize(v: &Value) -> Value {
